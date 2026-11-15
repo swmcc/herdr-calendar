@@ -1,0 +1,77 @@
+#!/bin/sh
+# remind: herdr notifications for my meetings, a while before and when they start.
+# launchd runs it every minute (see `make remind-on`); each reminder is sent once.
+set -u
+
+BEFORE="${REMIND_BEFORE:-10}"                 # minutes of warning
+SKIP="${AGENDA_SKIP:-}"                       # calendars to leave out (regex on the name)
+SKIP_TITLES="${REMIND_SKIP_TITLES:-^(Lunch|Focus time)$}"   # events not worth a nudge
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-calendar"
+SENT="$STATE/reminded"
+HERDR="${HERDR_BIN:-$(command -v herdr || echo "$HOME/.local/bin/herdr")}"
+ICALBUDDY="$(command -v icalBuddy || echo /opt/homebrew/bin/icalBuddy)"
+mkdir -p "$STATE"
+
+# REMIND_DAY and REMIND_NOW (epoch seconds) pretend it's another time, for testing.
+today="${REMIND_DAY:-$(date +%Y-%m-%d)}"
+now="${REMIND_NOW:-$(date +%s)}"
+touch "$SENT"
+# Forget reminders from earlier days.
+grep "^$today	" "$SENT" > "$SENT.new" 2>/dev/null; mv "$SENT.new" "$SENT"
+
+# Today's timed events: start, end, title, calendar, location, call link.
+"$ICALBUDDY" -b "" -ps "|	|" -df "%Y-%m-%d" -tf "%H:%M" -nrd -ea \
+    -iep "datetime,title,location,notes" -po "datetime,title,location,notes" \
+    "eventsFrom:$today" "to:$today" 2>/dev/null |
+  # Fields go out separated by \037: read treats tabs as whitespace and would merge empty ones.
+  LC_ALL=C awk -F '\t' -v OFS='\037' -v skip="$SKIP" -v skipt="$SKIP_TITLES" '
+    function flush() { if (have) print s, e, title, cal, loc, meet; have = 0 }
+    function link(t) { if (meet == "" && match(t, /https:\/\/(meet\.google\.com|[a-z0-9.]*zoom\.us|teams\.microsoft\.com)\/[^ <>"]*/)) meet = substr(t, RSTART, RLENGTH) }
+    !/^[0-9][0-9][0-9][0-9]-/ { if (have) link($0); next }
+    {
+      flush()
+      if ($1 !~ / at [0-9][0-9]:[0-9][0-9] - /) next
+      s = substr($1, 15, 5); e = substr($1, 23, 5); title = $2; loc = ""; meet = ""
+      for (i = 3; i <= NF; i++) {
+        if ($i ~ /^location: /) loc = substr($i, 11)
+        else if ($i ~ /^notes: /) link($i)
+      }
+      cal = ""
+      if (match(title, / *\([^()]*\)$/)) { cal = substr(title, RSTART, RLENGTH); title = substr(title, 1, RSTART - 1) }
+      sub(/^ *\(/, "", cal); sub(/\)$/, "", cal)
+      # Titles can end in a non-breaking space ("Lunch\302\240"), which a plain trim misses.
+      sub("( |\302\240)+$", "", title)
+      # A Meet link in the location is the call, not a place.
+      if (loc ~ /^https?:/) { if (meet == "") meet = loc; loc = "" }
+      if (skip != "" && cal ~ skip) next
+      if (skipt != "" && title ~ skipt) next
+      have = 1
+    }
+    END { flush() }' |
+  while IFS=$(printf '\037') read -r start end title _ loc meet; do
+    # Seconds given explicitly: without them, date fills in the current ones.
+    at=$(date -j -f "%Y-%m-%d %H:%M:%S" "$today $start:00" +%s 2>/dev/null) || continue
+    left=$((at - now))
+    body="${start}–${end}"
+    [ -n "$loc" ] && body="$body · 📍 $loc"
+    [ -n "$meet" ] && body="$body · 🎥 call link"
+    body="$body · prefix i to open"
+
+    # Starting now (or in the last two minutes, if the Mac was asleep for the minute).
+    if [ "$left" -le 30 ] && [ "$left" -gt -120 ]; then
+      kind=now; heading="🔔 $title is starting"; sound=request
+    # Coming up: any time in the warning window, so waking up late still gets a nudge.
+    elif [ "$left" -gt 30 ] && [ "$left" -le $((BEFORE * 60)) ]; then
+      kind=soon; heading="📅 $title in $(((left + 59) / 60)) min"; sound=none
+    else
+      continue
+    fi
+
+    key="$today	$start	$title	$kind"
+    grep -qxF "$key" "$SENT" && continue
+    # Only remember it once herdr actually showed it (herdr may not be running yet).
+    if "$HERDR" notification show "$heading" --body "$body" --position top-right --sound "$sound" 2>/dev/null |
+        grep -q '"shown":true'; then
+      printf '%s\n' "$key" >> "$SENT"
+    fi
+  done

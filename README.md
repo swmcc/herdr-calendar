@@ -68,6 +68,27 @@ command = "swmcc.calendar.show"
 description = "my calendar"
 ```
 
+## Meeting reminders
+
+`bin/remind` sends a herdr notification to whichever window and workspace you're in:
+
+- **10 minutes before** a meeting, quietly: "📅 GBAC Rundown in 10 min", with the time,
+  📍 the room and 🎥 when there's a call link.
+- **When it starts**, with a sound: "🔔 GBAC Rundown is starting".
+
+Each reminder is sent once. If the Mac was asleep at the ten-minute mark, you get
+"in 4 min" when it wakes instead of nothing. All-day events, Lunch and Focus time are
+skipped. herdr plugins can't run in the background, so launchd runs `bin/remind` every
+minute:
+
+```sh
+make remind-on     # install and start the launchd job
+make remind-off    # stop and remove it
+make remind-test   # show a sample notification now
+```
+
+The job logs errors to `~/.local/state/herdr-calendar/remind.log`.
+
 ## Settings
 
 | Variable | Default | Does |
@@ -76,6 +97,11 @@ description = "my calendar"
 | `AGENDA_SKIP` | none | calendars to hide, as a regex on the name, e.g. `Todoist\|Birthdays` |
 | `AGENDA_REFRESH` | `60` | seconds between refreshes |
 | `AGENDA_VIEW` | `week` | the view to start in the first time |
+| `REMIND_BEFORE` | `10` | minutes of warning before a meeting |
+| `REMIND_SKIP_TITLES` | `^(Lunch\|Focus time)$` | event titles that get no reminder (regex) |
+
+Reminders run under launchd, so set the `REMIND_*` variables in the
+`EnvironmentVariables` of `launchd/remind.plist.in`, then run `make remind-on` again.
 
 ## How it works
 
