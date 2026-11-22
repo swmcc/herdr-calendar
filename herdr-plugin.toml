@@ -1,8 +1,8 @@
 id = "swmcc.calendar"
 name = "Calendar"
-version = "0.1.0"
+version = "0.2.0"
 min_herdr_version = "0.9.1"
-description = "My week from the macOS Calendar (Google included) in a popup"
+description = "Your macOS Calendar (Google included) in a popup, with meeting reminders"
 platforms = ["macos"]
 
 # Reads Calendar.app through icalBuddy; refreshes itself, because plugins can't run daemons.
@@ -16,6 +16,6 @@ command = ["bin/agenda"]
 
 [[actions]]
 id = "show"
-title = "Calendar: show my week"
+title = "Calendar: show"
 contexts = ["global"]
 command = ["sh", "-c", "exec \"$HERDR_BIN_PATH\" plugin pane open --plugin swmcc.calendar --entrypoint agenda --focus"]

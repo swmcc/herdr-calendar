@@ -1,14 +1,45 @@
 # 📅 herdr-calendar
 
-**My calendar in a herdr popup: month, week and day, one keypress away.**
+**Your calendar in a herdr popup: month, week and day, one keypress away.**
 
 A [herdr](https://herdr.dev) plugin that shows the macOS Calendar (Google calendars
-included) over the workspace. Drill from the month into a week or a day, pick an event,
-read its details, join its call or open it in Google Calendar.
+included) over your workspace. Drill from the month into a week or a day, pick an event,
+read its details, join its call or open it in Google Calendar. Meeting reminders pop up
+in whichever herdr workspace you're in.
+
+<p align="center">
+  <img src="docs/demo.gif" alt="The week view, then a day, an event's details, the month and the agenda" width="100%">
+</p>
+
+<p align="center"><sub>Made-up meetings, from <code>make demo</code>.</sub></p>
 
 It reads Calendar.app through [icalBuddy](https://hasseg.org/icalBuddy/), so there's no
 Google Cloud project, OAuth client or token to look after. Add your Google account under
 **System Settings → Internet Accounts** and it shows up.
+
+## Install
+
+Needs macOS, [herdr](https://herdr.dev) 0.9.1 or later, and icalBuddy:
+
+```sh
+brew install ical-buddy
+herdr plugin install swmcc/herdr-calendar
+```
+
+The first time it runs, macOS asks whether your terminal can use your calendars. Allow it.
+
+To open it with `prefix i`, add this to `~/.config/herdr/config.toml` and run
+`herdr server reload-config`:
+
+```toml
+[[keys.command]]
+key = "prefix+i"
+type = "plugin_action"
+command = "swmcc.calendar.show"
+description = "calendar"
+```
+
+What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## Views
 
@@ -22,9 +53,8 @@ Google Cloud project, OAuth client or token to look after. Add your Google accou
   calendar on each block. Events before or after the hours get an "earlier" or "later" line.
 - **Agenda (`a`):** a plain list of the next seven days.
 
-Each calendar has an icon and a colour: 🏢 work, 🦍 SkillfulGorilla, 🏠 personal,
-🎉 holidays, 🎂 birthdays. Finished events fade. Holidays that several calendars list
-appear once. The popup reopens in the view you used last.
+Finished events fade. Holidays that several calendars list appear once. The popup reopens
+in the view you used last.
 
 ## Keys
 
@@ -45,41 +75,40 @@ appear once. The popup reopens in the view you used last.
 `o` opens the event's day rather than the event itself, because macOS Calendar's event IDs
 don't map reliably to Google's links for repeating meetings.
 
-## Install
+## Your calendars
 
-Needs macOS, [herdr](https://herdr.dev) 0.9.1 or later, and icalBuddy:
+Each calendar gets an icon and a colour. Out of the box, holidays get 🎉, birthdays 🎂 and
+everything else 📅 in green. To choose your own, copy the example into the plugin's config
+directory and edit it:
 
 ```sh
-brew install ical-buddy
-git clone https://github.com/swmcc/herdr-calendar ~/Code/herdr-calendar
-cd ~/Code/herdr-calendar && make link
+cp calendars.example.conf "$(herdr plugin config-dir swmcc.calendar)/calendars.conf"
 ```
 
-The first time it runs, macOS asks whether your terminal can use your calendars. Allow it.
+Each line is a rule: a pattern matched against the calendar's name (ignoring case), an
+icon, a hex colour and, optionally, a name to show. The first rule that matches wins.
 
-To open it with `prefix i`, add this to `~/.config/herdr/config.toml` and run
-`herdr server reload-config`:
-
-```toml
-[[keys.command]]
-key = "prefix+i"
-type = "plugin_action"
-command = "swmcc.calendar.show"
-description = "my calendar"
+```text
+you@company\.com      🏢   1f6feb   Work
+holiday               🎉   d4a72c
+*                     🏠   2da44e
 ```
+
+The name is handy for Google calendars, which are called by their email address. Changes
+show the next time the popup opens.
 
 ## Meeting reminders
 
 `bin/remind` sends a herdr notification to whichever window and workspace you're in:
 
-- **10 minutes before** a meeting, quietly: "📅 GBAC Rundown in 10 min", with the time,
+- **10 minutes before** a meeting, quietly: "📅 Design review in 10 min", with the time,
   📍 the room and 🎥 when there's a call link.
-- **When it starts**, with a sound: "🔔 GBAC Rundown is starting".
+- **When it starts**, with a sound: "🔔 Design review is starting".
 
 Each reminder is sent once. If the Mac was asleep at the ten-minute mark, you get
 "in 4 min" when it wakes instead of nothing. All-day events, Lunch and Focus time are
 skipped. herdr plugins can't run in the background, so launchd runs `bin/remind` every
-minute:
+minute. Turn it on from the plugin's directory, which `herdr plugin list` shows:
 
 ```sh
 make remind-on     # install and start the launchd job
@@ -115,7 +144,22 @@ key timeout.
 ## Development
 
 ```sh
-make link     # link this checkout into herdr
-make lint     # shellcheck bin/*
+git clone https://github.com/swmcc/herdr-calendar && cd herdr-calendar
+make link     # link this checkout into herdr instead of an installed copy
+make check    # shellcheck, then the tests
+make demo     # record docs/demo.gif with vhs
 make unlink
 ```
+
+The tests and the demo use [`test/fake-icalbuddy`](test/fake-icalbuddy), which prints a
+made-up week of meetings, so they need no calendar. Set `ICALBUDDY` to its path to try the
+popup with them.
+
+## Linux
+
+Not yet. The calendar comes from macOS's Calendar.app, so Linux would need another source,
+such as CalDAV or `.ics` files. Open an issue if you'd use it.
+
+## Licence
+
+[MIT](LICENSE)
