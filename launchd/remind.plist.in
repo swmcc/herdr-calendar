@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Runs bin/remind every minute. `make remind-on` fills in the paths and loads it. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>cc.swm.herdr-calendar.remind</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__DIR__/bin/remind</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>60</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.local/state/herdr-calendar/remind.log</string>
+</dict>
+</plist>
