@@ -1,4 +1,4 @@
-.PHONY: link unlink lint check remind-on remind-off remind-test
+.PHONY: link unlink lint test check demo remind-on remind-off remind-test
 
 LABEL := cc.swm.herdr-calendar.remind
 PLIST := $(HOME)/Library/LaunchAgents/$(LABEL).plist
@@ -11,9 +11,17 @@ unlink:
 	herdr plugin unlink swmcc.calendar
 
 lint:
-	shellcheck bin/*
+	shellcheck bin/* test/*.sh test/fake-icalbuddy
 
-check: lint
+# Runs the scripts against made-up meetings (test/fake-icalbuddy), so no calendar is needed.
+test:
+	sh test/run.sh
+
+check: lint test
+
+# Records docs/demo.gif with vhs (brew install vhs), from the same made-up meetings.
+demo:
+	vhs docs/demo.tape
 
 # Meeting reminders: launchd runs bin/remind every minute.
 remind-on:

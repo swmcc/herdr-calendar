@@ -1,5 +1,5 @@
 #!/bin/sh
-# remind: herdr notifications for my meetings, a while before and when they start.
+# remind: herdr notifications for your meetings, a while before and when they start.
 # launchd runs it every minute (see `make remind-on`); each reminder is sent once.
 set -u
 
@@ -9,7 +9,7 @@ SKIP_TITLES="${REMIND_SKIP_TITLES:-^(Lunch|Focus time)$}"   # events not worth a
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-calendar"
 SENT="$STATE/reminded"
 HERDR="${HERDR_BIN:-$(command -v herdr || echo "$HOME/.local/bin/herdr")}"
-ICALBUDDY="$(command -v icalBuddy || echo /opt/homebrew/bin/icalBuddy)"
+ICALBUDDY="${ICALBUDDY:-$(command -v icalBuddy || echo /opt/homebrew/bin/icalBuddy)}"
 mkdir -p "$STATE"
 
 # REMIND_DAY and REMIND_NOW (epoch seconds) pretend it's another time, for testing.

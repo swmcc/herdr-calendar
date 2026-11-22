@@ -1,0 +1,42 @@
+#!/bin/sh
+# fake-icalbuddy: prints a made-up week of meetings in icalBuddy's format, for the tests
+# and the demo. It understands the eventsFrom:, to: and -ea arguments the scripts pass.
+set -u
+from=""; to=""; allday=1
+for a in "$@"; do
+  case "$a" in
+    eventsFrom:*) from=${a#eventsFrom:} ;;
+    to:*) to=${a#to:} ;;
+    -ea) allday=0 ;;
+  esac
+done
+[ -n "$from" ] && [ -n "$to" ] || exit 1
+T=$(printf '\t')
+d=$from
+while :; do
+  dow=$(date -j -f %Y-%m-%d "$d" +%u)   # 1 is Monday
+  dom=$(date -j -f %Y-%m-%d "$d" +%d)
+  ev() { printf '%s at %s - %s%s%s%s\n' "$d" "$1" "$2" "$T" "$3" "${4:+$T$4}"; }
+  if [ "$dow" -le 5 ]; then
+    ev 09:30 09:45 "Standup (Work)" "notes: Daily check-in https://meet.google.com/abc-defg-hij"
+    ev 13:00 13:30 "Lunch (Personal)"
+  fi
+  case "$dow" in
+    1) ev 11:00 12:00 "Sprint planning (Work)" "location: Room 2" ;;
+    2) ev 10:00 11:00 "Design review (Work)" "location: Room 4"
+       ev 10:30 11:30 "Hiring sync (Work)" "notes: https://acme.zoom.us/j/123456"
+       ev 15:00 16:00 "Dentist (Personal)" "location: 12 High Street" ;;
+    3) ev 14:00 15:30 "Roadmap workshop (Work)" "location: Big room"
+       ev 19:00 20:00 "Five-a-side (Personal)" ;;
+    4) ev 08:00 08:30 "Early call with Sydney (Work)" "notes: https://teams.microsoft.com/l/meetup-join/xyz"
+       ev 16:00 17:00 "Release demo (Side project)" ;;
+    5) ev 12:00 12:45 "Show and tell (Work)" ;;
+    6) ev 10:00 12:00 "Parkrun and coffee (Personal)" ;;
+  esac
+  if [ "$allday" = 1 ]; then
+    [ "$dom" = 14 ] && printf '%s%sAlex'\''s birthday (Birthdays)\n' "$d" "$T"
+    [ "$dow" = 1 ] && printf '%s%sOn call (Work)\n' "$d" "$T"
+  fi
+  [ "$d" = "$to" ] && break
+  d=$(date -j -v+1d -f %Y-%m-%d "$d" +%Y-%m-%d)
+done
