@@ -1,5 +1,5 @@
 #!/bin/sh
-# agenda: my calendar from the macOS Calendar (Google included), in a herdr popup.
+# agenda: the macOS Calendar (Google calendars included), in a herdr popup.
 # Month, week and day views, plus a plain agenda list. Reads Calendar.app through
 # icalBuddy, so there's no Google setup of its own.
 #
@@ -12,11 +12,15 @@ HEND="${AGENDA_END:-18}"
 # Calendars to leave out, as a regex on the calendar name (e.g. "Todoist|Birthdays").
 SKIP="${AGENDA_SKIP:-}"
 STATE="${HERDR_PLUGIN_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/herdr-calendar}"
+# An icon, colour and name for each calendar. See calendars.example.conf.
+CONF="${AGENDA_CONF:-${HERDR_PLUGIN_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-calendar}/calendars.conf}"
+# ICALBUDDY points at another icalBuddy, such as the fake one the tests and demo use.
+ICALBUDDY="${ICALBUDDY:-icalBuddy}"
 mkdir -p "$STATE"
 SCROLL_FILE="$STATE/scroll.$$"
 SEL_FILE="$STATE/selected.$$"
 
-if ! command -v icalBuddy >/dev/null 2>&1; then
+if ! command -v "$ICALBUDDY" >/dev/null 2>&1; then
   echo "agenda: needs icalBuddy. Install it with: brew install ical-buddy"
   sleep 4; exit 1
 fi
@@ -86,7 +90,7 @@ fetch() {
   # shellcheck disable=SC2086 # "first last", split on purpose
   set -- $want
   first=$(calc 'print iso(a + 0)' "$1"); last=$(calc 'print iso(a + 0)' "$2")
-  data=$(icalBuddy -b "" -ps "|	|" -df "%Y-%m-%d" -tf "%H:%M" -nrd \
+  data=$("$ICALBUDDY" -b "" -ps "|	|" -df "%Y-%m-%d" -tf "%H:%M" -nrd \
       -iep "datetime,title,location,url,notes" -po "datetime,title,location,url,notes" \
       "eventsFrom:$first" "to:$last" 2>/dev/null |
     awk -F '\t' -v OFS='\t' -v skip="$SKIP" '
@@ -135,7 +139,7 @@ render() {
   printf '%s\n' "$data" | LC_ALL=C awk -F '\t' -v lines="$1" -v cols="$2" -v view="$view" \
       -v sel="$sel" -v today="$today" -v now="$(date +%H:%M)" -v hs="$HSTART" -v he="$HEND" \
       -v scroll="$scroll" -v scrollfile="$SCROLL_FILE" -v ev="$ev" -v selfile="$SEL_FILE" \
-      -v detail="$detail" -v msg="$msg" "$LIB"'
+      -v detail="$detail" -v msg="$msg" -v conf="$CONF" "$LIB"'
     function chars(s,  t) { t = s; gsub(/[\200-\277]/, "", t); return length(t) }
     function cut(s, n,  out, i, c, k) {
       if (n <= 0) return ""
@@ -165,16 +169,32 @@ render() {
       k = (0.299 * r + 0.587 * g + 0.114 * b > 150) ? "30" : "97"
       return sprintf("\033[48;2;%d;%d;%dm\033[%sm", r, g, b, k)
     }
-    # An icon and colour for each calendar, matching the to-do sides.
-    # CALNAME is a friendly name: Google calendars are often called by their email address.
-    function kind(cal,  c) {
+    # An icon and colour for each calendar, from the rules in the config file: the first
+    # rule whose pattern matches the calendar name wins. CALNAME is the name to show, since
+    # Google calendars are often called by their email address.
+    function loadkinds(  line, f, n, c, i, name) {
+      NK = 0
+      while (conf != "" && (getline line < conf) > 0) {
+        sub(/\r$/, "", line); sub(/^[ \t]+/, "", line)
+        if (line == "" || line ~ /^#/) continue
+        n = split(line, f, /[ \t]+/); c = tolower(f[3])
+        if (n < 3 || length(c) != 6 || c !~ /^[0-9a-f]+$/) continue
+        name = ""; for (i = 4; i <= n; i++) name = name (name == "" ? "" : " ") f[i]
+        NK++; KP[NK] = tolower(f[1]); KI[NK] = f[2]; KC[NK] = c; KN[NK] = name
+      }
+      if (conf != "") close(conf)
+      if (NK) return
+      # No config file: the calendars every Mac has, and a colour for the rest.
+      NK = 2
+      KP[1] = "holiday";  KI[1] = "🎉"; KC[1] = "d4a72c"; KN[1] = ""
+      KP[2] = "birthday"; KI[2] = "🎂"; KC[2] = "e99695"; KN[2] = ""
+    }
+    function kind(cal,  c, i) {
+      if (!LOADED) { loadkinds(); LOADED = 1 }
       c = tolower(cal); CALNAME = cal
-      if (c ~ /white\.space|work/)  { ICON = "🏢"; COL = "1f6feb"; if (c ~ /@/) CALNAME = "Work"; return }
-      if (c ~ /skillfulgorilla/)    { ICON = "🦍"; COL = "8250df"; CALNAME = "SkillfulGorilla"; return }
-      if (c ~ /holiday/)            { ICON = "🎉"; COL = "d4a72c"; return }
-      if (c ~ /birthday/)           { ICON = "🎂"; COL = "e99695"; return }
-      if (c ~ /todoist/)            { ICON = "✅"; COL = "cf222e"; return }
-      ICON = "🏠"; COL = "2da44e"
+      for (i = 1; i <= NK; i++)
+        if (KP[i] == "*" || c ~ KP[i]) { ICON = KI[i]; COL = KC[i]; if (KN[i] != "") CALNAME = KN[i]; return }
+      ICON = "📅"; COL = "2da44e"
     }
     function over(z, i) { return z < today || (z == today && EE[z, i] != "" && mins(EE[z, i]) <= nowm) }
     function live(z, i) { return z == today && ES[z, i] != "" && EE[z, i] != "" && mins(ES[z, i]) <= nowm && nowm < mins(EE[z, i]) }
